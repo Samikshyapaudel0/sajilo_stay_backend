@@ -22,7 +22,7 @@ export class FavoriteMongoRepository implements IFavoriteRepository {
   async getFavoriteById(id: string): Promise<IFavorite | null> {
     const found = await FavoriteModel.findById(id).populate(
       "propertyId",
-      "title location images pricePerNight category status hostId",
+      "title location images pricePerNight category status hostId description amenities",
     );
     return found;
   }
@@ -31,7 +31,7 @@ export class FavoriteMongoRepository implements IFavoriteRepository {
     const found = await FavoriteModel.find({ userId: new mongoose.Types.ObjectId(userId) })
       .populate(
         "propertyId",
-        "title location images pricePerNight category status hostId",
+        "title location images pricePerNight category status hostId description amenities",
       )
       .sort({ createdAt: -1 });
     return found;

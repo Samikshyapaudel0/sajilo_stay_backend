@@ -39,6 +39,10 @@ export class ChatService {
     switch (intentResult.intent) {
       case "property":
         context = await this.fetchPropertyContext(intentResult.extractedParams);
+        // Return count directly for counting queries without going through Gemini
+        if (intentResult.extractedParams?.isCountQuery) {
+          return context;
+        }
         break;
       case "booking":
         if (!userId) {
@@ -76,52 +80,37 @@ export class ChatService {
 
   private async fetchPropertyContext(params?: any): Promise<string> {
     try {
+      // Handle counting queries
+      if (params?.isCountQuery) {
+        const count = await propertyRepository.countProperties({
+          search: params?.keywords,
+          category: params?.category,
+          location: params?.location,
+          minPrice: params?.minPrice,
+          maxPrice: params?.maxPrice,
+          amenities: params?.amenities,
+        });
+        return `Total number of available properties: ${count}`;
+      }
+
       const { data } = await propertyRepository.getAllPaginated(
         1,
         20,
         params?.keywords,
-        params?.category
+        params?.category,
+        undefined, // sortBy
+        params?.location,
+        params?.minPrice,
+        params?.maxPrice,
+        params?.amenities
       );
 
       if (data.length === 0) {
         return "No properties found matching your criteria.";
       }
 
-      // Filter by extracted parameters
-      let filteredProperties = data;
-
-      if (params?.location) {
-        filteredProperties = filteredProperties.filter(p =>
-          p.location.toLowerCase().includes(params.location.toLowerCase())
-        );
-      }
-
-      if (params?.minPrice !== undefined) {
-        filteredProperties = filteredProperties.filter(p =>
-          p.pricePerNight >= params.minPrice
-        );
-      }
-
-      if (params?.maxPrice !== undefined) {
-        filteredProperties = filteredProperties.filter(p =>
-          p.pricePerNight <= params.maxPrice
-        );
-      }
-
-      if (params?.amenities && params.amenities.length > 0) {
-        filteredProperties = filteredProperties.filter(p =>
-          params.amenities.every((amenity: string) =>
-            p.amenities.some(a => a.toLowerCase().includes(amenity.toLowerCase()))
-          )
-        );
-      }
-
-      if (filteredProperties.length === 0) {
-        return "No properties found matching your criteria.";
-      }
-
       // Format properties as context
-      const propertiesContext = filteredProperties.map(p => ({
+      const propertiesContext = data.map(p => ({
         id: p._id.toString(),
         title: p.title,
         description: p.description,

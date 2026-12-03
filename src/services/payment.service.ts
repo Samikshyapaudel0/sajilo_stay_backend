@@ -110,9 +110,7 @@ export class PaymentService {
       console.log("========== MOCK PAYMENT MODE ==========");
       console.log("Skipping eSewa API and creating mock payment");
       
-      // Generate a fresh unique transaction UUID on every call
-      const randomSuffix = Math.random().toString(16).slice(2, 6);
-      const transactionUuid = `${paymentData.bookingId}-${Date.now()}-${randomSuffix}`;
+      const transactionUuid = `${paymentData.purchase_order_id}-${Date.now()}`;
       const totalAmount = paymentData.amount;
 
       // Create completed payment record
@@ -145,12 +143,7 @@ export class PaymentService {
       };
     }
 
-    // Generate a fresh unique transaction UUID on every call.
-    // eSewa rejects duplicate transaction_uuid values, so we must never
-    // reuse an old one (e.g. the same bookingId across retries).
-    // Format: <bookingId>-<timestamp>-<4-char random hex>
-    const randomSuffix = Math.random().toString(16).slice(2, 6);
-    const transactionUuid = `${paymentData.bookingId}-${Date.now()}-${randomSuffix}`;
+    const transactionUuid = `${paymentData.purchase_order_id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const productCode = this.esewaMerchantCode;
     const amount = paymentData.amount;
     const taxAmount = 0;
@@ -206,30 +199,11 @@ export class PaymentService {
       signature: signature,
     };
 
-    // Obtain direct eSewa checkout payment URL
-    let paymentUrl = "";
-    try {
-      const params = new URLSearchParams(formData);
-      const esewaRes = await fetch(this.esewaApiUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: params.toString(),
-        redirect: "manual",
-      });
-
-      const redirectLocation = esewaRes.headers.get("location");
-      if (redirectLocation) {
-        paymentUrl = redirectLocation;
-      } else {
-        paymentUrl = `${this.esewaApiUrl}?${params.toString()}`;
-      }
-    } catch (err) {
-      console.error("Error fetching eSewa redirect URL:", err);
-      const params = new URLSearchParams(formData);
-      paymentUrl = `${this.esewaApiUrl}?${params.toString()}`;
-    }
+    // Do NOT fetch/POST to eSewa here. The frontend will submit the form
+    // directly via a browser POST. Sending it from the backend first would
+    // cause eSewa to see the same transaction_uuid twice ("Duplicate
+    // transaction UUID" error).
+    const paymentUrl = this.esewaApiUrl;
 
     console.log("========== ESEWA FORM DATA ==========");
     console.log("Form Action:", this.esewaApiUrl);
@@ -239,6 +213,7 @@ export class PaymentService {
     console.log("transaction_uuid:", formData.transaction_uuid);
     console.log("product_code:", formData.product_code);
     console.log("signature:", formData.signature);
+    console.log("[FINAL] formData.transaction_uuid =", formData.transaction_uuid);
     console.log("======================================");
 
     return {

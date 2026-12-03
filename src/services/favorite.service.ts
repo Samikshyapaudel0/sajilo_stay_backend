@@ -24,6 +24,9 @@ function formatFavoriteResponse(favorite: IFavorite) {
           category: property.category,
           status: property.status,
           hostId: property.hostId,
+          description: property.description,
+          amenities: property.amenities || [],
+          rating: property.rating || 4.5,
         }
       : null,
   };

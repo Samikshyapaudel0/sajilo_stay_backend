@@ -10,6 +10,7 @@ export interface IntentDetectionResult {
     maxPrice?: number;
     amenities?: string[];
     keywords?: string;
+    isCountQuery?: boolean;
   };
 }
 
@@ -71,6 +72,16 @@ export class IntentDetectionService {
   private extractPropertyParams(message: string): any {
     const params: any = {};
 
+    // Detect counting questions
+    const countPatterns = [
+      /how many/i,
+      /total (?:properties|property|apartment|house|villa|room|hotel|stay|place|accommodation)/i,
+      /count (?:properties|property|apartment|house|villa|room|hotel|stay|place|accommodation)/i,
+      /number of/i,
+      /how much/i,
+    ];
+    params.isCountQuery = countPatterns.some(pattern => pattern.test(message));
+
     // Extract location
     const locationPatterns = [
       /(?:in|at|near|around)\s+([a-zA-Z\s]+)/i,
@@ -112,10 +123,46 @@ export class IntentDetectionService {
       params.amenities = foundAmenities;
     }
 
-    // Extract keywords for general search
-    const words = message.split(/\s+/).filter(word => word.length > 3);
-    if (words.length > 0) {
-      params.keywords = words.join(" ");
+    // Extract keywords for general search, ignoring common conversational/stop words
+    const stopWords = new Set([
+      "how", "many", "property", "properties", "there", "are", "is", "suggest", "some",
+      "show", "me", "find", "list", "recommend", "available", "rent", "rental", "stay",
+      "accommodation", "room", "apartment", "house", "hotel", "guest", "place", "places",
+      "book", "looking", "for", "search", "any", "please", "can", "you", "give", "get",
+      "with", "have", "has", "want", "like", "need", "about", "info", "information",
+      "here", "tell", "what", "where", "which", "who", "whom", "this", "that", "these",
+      "those", "a", "an", "the", "and", "but", "if", "or", "because", "as", "until",
+      "while", "of", "at", "by", "for", "with", "about", "against", "between", "into",
+      "through", "during", "before", "after", "above", "below", "to", "from", "up",
+      "down", "in", "out", "on", "off", "over", "under", "again", "further", "then",
+      "once", "here", "there", "when", "where", "why", "all", "any", "both", "each",
+      "few", "more", "most", "other", "some", "such", "no", "nor", "not", "only",
+      "own", "same", "so", "than", "too", "very", "s", "t", "can", "will", "just",
+      "don", "should", "now", "hello", "hi", "hey", "greetings", "good", "morning",
+      "afternoon", "evening", "thanks", "thank", "you"
+    ]);
+
+    // Clean punctuation and split into words
+    const cleanMessage = message.replace(/[?,.!]/g, "");
+    const words = cleanMessage.split(/\s+/).filter(word => word.length > 3);
+    const filteredWords = words.filter(word => !stopWords.has(word.toLowerCase()));
+
+    // Filter out category and location and amenity words from keywords
+    let finalWords = filteredWords;
+    if (params.category) {
+      finalWords = finalWords.filter(w => !w.toLowerCase().includes(params.category.toLowerCase()));
+    }
+    if (params.location) {
+      const locationWords = new Set(params.location.toLowerCase().split(/\s+/));
+      finalWords = finalWords.filter(w => !locationWords.has(w.toLowerCase()));
+    }
+    if (params.amenities) {
+      const amenitiesWords = new Set(params.amenities.map(a => a.toLowerCase()));
+      finalWords = finalWords.filter(w => !amenitiesWords.has(w.toLowerCase()));
+    }
+
+    if (finalWords.length > 0) {
+      params.keywords = finalWords.join(" ");
     }
 
     return params;

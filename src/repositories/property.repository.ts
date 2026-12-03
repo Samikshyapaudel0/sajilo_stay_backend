@@ -13,7 +13,19 @@ export interface IPropertyRepository {
     search?: string,
     category?: string,
     sortBy?: string,
+    location?: string,
+    minPrice?: number,
+    maxPrice?: number,
+    amenities?: string[],
   ): Promise<{ data: IProperty[]; total: number }>;
+  countProperties(params?: {
+    search?: string;
+    category?: string;
+    location?: string;
+    minPrice?: number;
+    maxPrice?: number;
+    amenities?: string[];
+  }): Promise<number>;
 }
 
 export class PropertyMongoRepository implements IPropertyRepository {
@@ -53,6 +65,10 @@ export class PropertyMongoRepository implements IPropertyRepository {
     search?: string,
     category?: string,
     sortBy?: string,
+    location?: string,
+    minPrice?: number,
+    maxPrice?: number,
+    amenities?: string[],
   ): Promise<{ data: IProperty[]; total: number }> {
     const query: any = { status: "available" };
 
@@ -67,6 +83,26 @@ export class PropertyMongoRepository implements IPropertyRepository {
 
     if (category) {
       query.category = category;
+    }
+
+    if (location) {
+      query.location = { $regex: location, $options: "i" };
+    }
+
+    if (minPrice !== undefined || maxPrice !== undefined) {
+      query.pricePerNight = {};
+      if (minPrice !== undefined) {
+        query.pricePerNight.$gte = minPrice;
+      }
+      if (maxPrice !== undefined) {
+        query.pricePerNight.$lte = maxPrice;
+      }
+    }
+
+    if (amenities && amenities.length > 0) {
+      query.amenities = {
+        $all: amenities.map(a => new RegExp(a, "i"))
+      };
     }
 
     const total = await PropertyModel.countDocuments(query);
@@ -97,5 +133,51 @@ export class PropertyMongoRepository implements IPropertyRepository {
       .limit(limit);
 
     return { data, total };
+  }
+
+  async countProperties(params?: {
+    search?: string;
+    category?: string;
+    location?: string;
+    minPrice?: number;
+    maxPrice?: number;
+    amenities?: string[];
+  }): Promise<number> {
+    const query: any = { status: "available" };
+
+    if (params?.search) {
+      query.$or = [
+        { title: { $regex: params.search, $options: "i" } },
+        { description: { $regex: params.search, $options: "i" } },
+        { location: { $regex: params.search, $options: "i" } },
+        { category: { $regex: params.search, $options: "i" } },
+      ];
+    }
+
+    if (params?.category) {
+      query.category = params.category;
+    }
+
+    if (params?.location) {
+      query.location = { $regex: params.location, $options: "i" };
+    }
+
+    if (params?.minPrice !== undefined || params?.maxPrice !== undefined) {
+      query.pricePerNight = {};
+      if (params.minPrice !== undefined) {
+        query.pricePerNight.$gte = params.minPrice;
+      }
+      if (params.maxPrice !== undefined) {
+        query.pricePerNight.$lte = params.maxPrice;
+      }
+    }
+
+    if (params?.amenities && params.amenities.length > 0) {
+      query.amenities = {
+        $all: params.amenities.map(a => new RegExp(a, "i"))
+      };
+    }
+
+    return await PropertyModel.countDocuments(query);
   }
 }
